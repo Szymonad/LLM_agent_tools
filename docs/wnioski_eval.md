@@ -1,0 +1,96 @@
+# Wnioski z ewaluacji agenta PDF (etapy 00–06)
+
+Stan na 2026-11-24. Zbiór: `questions_v3.json`, 279 pytań (249 do dokumentów, 30 ogólnych).
+Model: Qwen3-8B IQ4_XS, embedding: EmbeddingGemma-300M, sędzia: ten sam Qwen3-8B.
+Wyniki: `agent_lg_pdf_search/eval/results/<etap>/<data_godzina>/`.
+
+## Wyniki etapów
+
+| Etap | Zmiana | Sędzia | Po korekcie błędów sędziego | page_hit* | Puste odp. | s/pytanie |
+|---|---|---|---|---|---|---|
+| 00_baseline_v3 | punkt wyjścia (pypdf) | 23,7% | 25,5% | 39% | 23 | 18,9 |
+| 01_router | router: dokumenty / wiedza ogólna | 31,3% | 33,5% | 39% | 25 | 15,9 |
+| 02_docling_ocr | Docling + OCR (RapidOCR) | 38,5% | 39,9% | 50% | 22 | 15,9 |
+| 03_vlm_image_captions | opisy obrazków z Qwen3-VL-4B | 41,4% | 42,1% | 55% | 28 | 17,3 |
+| 04_doc_name_embed | nazwa PDF w wektorze fragmentu | 45,2% | 47,3% | 65% | 39 | 32,6 |
+| 05_no_thinking | odpowiedzi bez myślenia | 42,3% | 43,4% | 65% | 0 | 3,2 |
+| 06_thinking_4096 | myślenie, limit 4096 tokenów | **47,3%** | — | 65% | 17 | 41,8 |
+
+\* page_hit = czy wśród 5 znalezionych fragmentów jest strona z odpowiedzią (pytania do dokumentów).
+
+Wynik wg typu pytania (sędzia):
+
+| Typ | 00 | 01 | 02 | 03 | 04 | 05 | 06 |
+|---|---|---|---|---|---|---|---|
+| pure-text (78) | 35 | 35 | 53 | 51 | 50 | 41 | 53 |
+| table (55) | 9 | 11 | 9 | 9 | 27 | 22 | 29 |
+| scan (37) | 0 | 0 | 27 | 35 | 38 | 38 | 41 |
+| figure (21) | 0 | 5 | 10 | 19 | 14 | 24 | 14 |
+| chart (10) | 0 | 0 | 0 | 30 | 20 | 20 | 20 |
+| layout (7) | 0 | 0 | 0 | 0 | 0 | 14 | 0 |
+| not-answerable (41) | 83 | 80 | 68 | 71 | 76 | 61 | 78 |
+| general (30) | 0 | 67 | 70 | 73 | 73 | 90 | 77 |
+
+## 1. Myślenie (thinking)
+
+- **Wyłączenie myślenia pogarsza odpowiedzi z dokumentów.** Na tych samych pytaniach, na które 04 dało niepustą odpowiedź: 04 = 52,5%, 05 (bez myślenia) = 47,1%, 06 = 53,3%.
+  Najbardziej tracą: pure-text (50→41), table (27→22) i not-answerable (76→61). Bez myślenia model częściej zmyśla odpowiedź, zamiast przyznać, że dokumenty jej nie zawierają.
+- **Bez myślenia lepiej idą pytania ogólne źle skierowane do dokumentów** (05: 75% vs 06: 25% na tych 8 pytaniach). Model bez myślenia odpowiada z wiedzy mimo zakazu w prompcie, a myślący trzyma się zasady „tylko z dokumentów” i pisze „Documents do not cover it”.
+- **Bez myślenia jest ~13× szybciej** (3,2 s vs 41,8 s na pytanie; 36 vs 1025 tokenów odpowiedzi) i nie ma pustych odpowiedzi.
+- **Najlepszy wynik daje myślenie z limitem 4096** (06: 47,3%, +2,1 pkt vs 04). 06 nie jest gorsze od 04 w żadnym typie pytań.
+
+## 2. max_tokens i timeouty
+
+- **Puste odpowiedzi biorą się z limitu max_tokens, nie z timeoutu.** Myślenie zjada cały limit i na odpowiedź nic nie zostaje.
+  W 06 wszystkie 17 pustych miało dokładnie 4096 tokenów wyjścia. Przy limicie 2048 (04) pustych było 39.
+- **Timeoutów nie było w żadnym etapie** (0 wierszy ERROR, 0 „timeout”). W 06 limit czasu odpowiedzi podniesiono do 300 s; 28 pytań trwało ponad 120 s, więc przy starym timeoucie 120 s część z nich by padła.
+- **Pusta odpowiedź = zmarnowany czas:** w 06 średnio 142 s na pustą vs 35 s na niepustą.
+- **Puste odpowiedzi kosztują wynik:** 06 na niepustych ma 50,4%. Pozostałe 17 pustych to głównie tabele (5), scany, rysunki i not-answerable (po 3).
+- **Kontekst nie był problemem:** maks. ~1140 tokenów wejścia przy `-c 8192`.
+
+## 3. Wyszukiwanie (embedding + parser)
+
+- **Największy zysk dało lepsze czytanie PDF-ów**, nie model:
+  - Docling + OCR: scany 0→27%, page_hit 39→50%;
+  - opisy obrazków: wykresy 0→30%;
+  - nazwa PDF w wektorze: tabele 9→27%, page_hit 55→65%.
+- **Wyszukiwanie to główne ograniczenie.** W 06 strona z odpowiedzią nie trafia do kontekstu w 35% pytań do dokumentów. Wtedy trafność spada do 12%; gdy trafia — 50%.
+- **Najsłabiej szuka się** layoutu (page_hit 29%), rysunków (57%) i wykresów (60%); najlepiej czystego tekstu (72%).
+
+## 4. Router
+
+- Kieruje dobrze 97% pytań. Wszystkie pytania do dokumentów idą do dokumentów.
+- **Błędy dotyczą tylko pytań ogólnych:** 8 z 30 trafia do dokumentów (np. „Kto odkrył penicylinę?”, „Co znaczy HTTP?”). Wtedy myślący model odpowiada „dokumenty tego nie obejmują” (25% trafności vs 95% przy dobrym skierowaniu).
+
+## 5. Model odpowiadający (Qwen3-8B)
+
+- Gdy ma właściwą stronę, odpowiada dobrze w połowie przypadków (50%).
+- Najsłabsze typy: wykresy i rysunki (14–20%), layout (0%), tabele (29%). Odczyt informacji z obrazu i struktury tabeli przez tekst opisu jest słaby.
+- Dobrze rozpoznaje pytania bez odpowiedzi (not-answerable 78% w 06), ale tylko z myśleniem.
+
+## 6. Przyczyny złych odpowiedzi (06, 131 błędnych pytań do dokumentów)
+
+| Przyczyna | Liczba | Udział |
+|---|---|---|
+| właściwa strona nie trafiła do kontekstu | 63 | 48% |
+| strona trafiła, model odpowiedział źle | 68 | 52% |
+| — w tym: model twierdzi, że dokumenty tego nie obejmują | 17 | |
+| — w tym: pusta odpowiedź (limit tokenów) | 9 | |
+
+Do tego 9 błędów na pytaniach not-answerable (model zmyślił odpowiedź) i 7 na ogólnych (głównie złe skierowanie routera).
+
+## 7. Sędzia
+
+- **Można mu ufać:** ręcznie sprawdziłem wszystkie 1674 werdykty z etapów 00–05. Pomylił się w 32 (1,9%).
+- **Myli się głównie na niekorzyść agenta** (29 z 32). Odrzuca dobre odpowiedzi, gdy:
+  - lista ma dodatkowe pozycje ponad oczekiwane;
+  - sformułowanie jest inne („Kot śpi na sofie” zamiast „na kanapie”).
+- Zaniża wynik o 1–2 pkt w każdym etapie podobnie, więc **kolejność etapów i różnice między nimi są wiarygodne**.
+- W 06 (10 nowych odpowiedzi sprawdzonych ręcznie) jeden wątpliwy werdykt na korzyść agenta.
+- Szczegóły: `agent_lg_pdf_search/eval/judge_audit/` (`checks.csv`, `errors.csv`).
+
+## Kierunki dalszej poprawy (wg wpływu)
+
+1. Wyszukiwanie: 48% błędów to brak właściwej strony. W toku: etap 07, fragmenty 500/100 tokenów.
+2. Puste odpowiedzi przy myśleniu (17 pytań): wyższy limit albo budżet myślenia.
+3. Router dla pytań ogólnych (8 z 30 błędnie do dokumentów).

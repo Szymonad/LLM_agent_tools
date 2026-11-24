@@ -53,6 +53,7 @@
 !archive/**
 !docs/
 !docs/jak_dziala.pdf
+!docs/wnioski_eval.md
 
 # LibreOffice lock files, created while a file is open
 .~lock.*#
