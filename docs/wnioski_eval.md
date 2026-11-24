@@ -39,6 +39,21 @@ Wynik wg typu pytania (sędzia):
 - **Bez myślenia jest ~13× szybciej** (3,2 s vs 41,8 s na pytanie; 36 vs 1025 tokenów odpowiedzi) i nie ma pustych odpowiedzi.
 - **Najlepszy wynik daje myślenie z limitem 4096** (06: 47,3%, +2,1 pkt vs 04). 06 nie jest gorsze od 04 w żadnym typie pytań.
 
+### Gdzie bez myślenia było lepiej (05 vs 06, pytanie po pytaniu)
+
+05 trafił, a 06 nie: **16 pytań**. Odwrotnie: **30**. Te 16 dzieli się na:
+
+- **Pytania ogólne źle skierowane do dokumentów (4).** Np. „Najwyższy szczyt w Polsce?”, „Kiedy Polska weszła do UE?”.
+  Myślący model pisze „Documents do not cover it”. Model bez myślenia odpowiada z wiedzy („Rysy”), ale **dokleja zmyślony przypis** do niezwiązanego PDF-a („[…pdf p. 6]”).
+  Sędzia to zalicza, ale to łamanie zasady „tylko z dokumentów”. Lepszy wynik, gorsze zachowanie.
+- **Proste liczenie i odczyt jednej liczby (5).** Np. „Ile quizów jest w całym kursie?” (05: 6, dobrze; 06: „cztery”, bo policzył tylko te widoczne we fragmentach), „Ile załączników ma dokument?” (06 zsumował załączniki z dwóch różnych PDF-ów: 10 zamiast 5), Netflix: koszt najmu 34,7 mln (06 wybrał inną liczbę z tej samej strony).
+  Myślenie „przekombinowuje”: dzieli, sumuje, interpretuje pytanie szerzej niż trzeba.
+- **Myślenie skończyło limit (2).** Costco: zobowiązania długoterminowe i liczba odkupionych akcji. 06 dał pustą odpowiedź po 4096 tokenach, 05 odpowiedział od razu (raz dobrze, raz na tyle, że sędzia zaliczył).
+- **Rysunki (2).** Np. „Czy oba modele lodówki mają pojemnik na jajka?” — 05: „yes”, 06: „no”. Przy opisach obrazków myślenie nie pomaga, oba tryby zgadują.
+- **Szum sędziego (2–3).** Prawie identyczne odpowiedzi ocenione różnie (np. numer sprawy 515,2012: 05 = 1, 06 = 0).
+
+Wniosek: myślenie pomaga, gdy trzeba odmówić (not-answerable: 06 wygrywa 9 razy) albo wyciągnąć coś z dłuższego tekstu (pure-text: 06 wygrywa 12 razy). Szkodzi przy prostym liczeniu i odczycie jednej wartości oraz gdy kończy mu się limit.
+
 ### Czas myślenia
 
 - **Myślenie to prawie cały czas odpowiedzi:** w 06 średnio 1025 tokenów wyjścia na pytanie (bez myślenia: 36), przy ~29 tok/s. Mediana 582 tokenów, 10% pytań myśli ponad 2588 tokenów.
