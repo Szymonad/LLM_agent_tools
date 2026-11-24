@@ -39,6 +39,24 @@ Wynik wg typu pytania (sędzia):
 - **Bez myślenia jest ~13× szybciej** (3,2 s vs 41,8 s na pytanie; 36 vs 1025 tokenów odpowiedzi) i nie ma pustych odpowiedzi.
 - **Najlepszy wynik daje myślenie z limitem 4096** (06: 47,3%, +2,1 pkt vs 04). 06 nie jest gorsze od 04 w żadnym typie pytań.
 
+### Czas myślenia
+
+- **Myślenie to prawie cały czas odpowiedzi:** w 06 średnio 1025 tokenów wyjścia na pytanie (bez myślenia: 36), przy ~29 tok/s. Mediana 582 tokenów, 10% pytań myśli ponad 2588 tokenów.
+- **Długie myślenie nie pomaga** — trafność wg długości wyjścia:
+
+  | Tokeny wyjścia | Pytań | Trafność |
+  |---|---|---|
+  | ≤512 | 125 | 74% |
+  | 513–1024 | 70 | 36% |
+  | 1025–2048 | 44 | 25% |
+  | 2049–4095 | 23 | 17% |
+  | 4096 (pusta odp.) | 17 | 0% |
+
+  To korelacja, nie przyczyna: trudne pytania (brak strony w kontekście) wywołują długie myślenie. Ale ponad połowa pytań myśli dłużej niż 512 tokenów przy niskiej trafności.
+- **Budżet 512 tokenów ściąłby ~57% czasu evalu** (to część czasu przypadająca na tokeny powyżej 512).
+- **Jak ograniczyć myślenie:** `llama-server` (lokalny build 10842) ma `--reasoning-budget N` i `--reasoning-budget-message`. Po wyczerpaniu budżetu wstrzykuje wiadomość i zamknięcie myślenia, a model dalej pisze odpowiedź. Qwen zaleca wiadomość: „Considering the limited time by the user, I have to give the solution based on the thinking directly now.” Od buildu b9982 działa też pole w żądaniu `reasoning_budget_tokens`, więc budżet można dać tylko odpowiedziom, a sędziemu zostawić bez limitu.
+  Źródła: PR llama.cpp #20297 i #23116, raport Qwen3 (arXiv 2505.09388, sekcja 4.3). Publicznych liczb dokładności dla Qwen3-8B przy 512–1024 tokenach nie ma; trzeba zmierzyć na własnym evalu.
+
 ## 2. max_tokens i timeouty
 
 - **Puste odpowiedzi biorą się z limitu max_tokens, nie z timeoutu.** Myślenie zjada cały limit i na odpowiedź nic nie zostaje.
@@ -92,5 +110,5 @@ Do tego 9 błędów na pytaniach not-answerable (model zmyślił odpowiedź) i 7
 ## Kierunki dalszej poprawy (wg wpływu)
 
 1. Wyszukiwanie: 48% błędów to brak właściwej strony. W toku: etap 07, fragmenty 500/100 tokenów.
-2. Puste odpowiedzi przy myśleniu (17 pytań): wyższy limit albo budżet myślenia.
+2. Puste odpowiedzi i czas myślenia: budżet myślenia (np. `reasoning_budget_tokens` 512–1024) zamiast samego max_tokens.
 3. Router dla pytań ogólnych (8 z 30 błędnie do dokumentów).
