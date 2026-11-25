@@ -1,4 +1,4 @@
-# Wnioski z ewaluacji agenta PDF (etapy 00–07)
+# Wnioski z ewaluacji agenta PDF (etapy 00–08)
 
 Stan na 2026-11-24. Zbiór: `questions_v3.json`, 279 pytań (249 do dokumentów, 30 ogólnych).
 Model: Qwen3-8B IQ4_XS, embedding: EmbeddingGemma-300M, sędzia: ten sam Qwen3-8B.
@@ -16,21 +16,22 @@ Wyniki: `agent_lg_pdf_search/eval/results/<etap>/<data_godzina>/`.
 | 05_no_thinking | odpowiedzi bez myślenia | 42,3% | 43,4% | 65% | 0 | 3,2 |
 | 06_thinking_4096 | myślenie, limit 4096 tokenów | 47,3% | — | 65% | 17 | 41,8 |
 | 07_chunks_500 | fragmenty 500 tokenów, zakładka 100 (było 200/50) | **53,2%** | — | 64% | 10 | 33,3 |
+| 08_thinking_budget_512 | budżet myślenia 512 tokenów | 52,0% | — | 64% | 0 | 18,5 |
 
 \* page_hit = czy wśród 5 znalezionych fragmentów jest strona z odpowiedzią (pytania do dokumentów).
 
 Wynik wg typu pytania (sędzia):
 
-| Typ | 00 | 01 | 02 | 03 | 04 | 05 | 06 | 07 |
-|---|---|---|---|---|---|---|---|---|
-| pure-text (78) | 35 | 35 | 53 | 51 | 50 | 41 | 53 | 53 |
-| table (55) | 9 | 11 | 9 | 9 | 27 | 22 | 29 | 53 |
-| scan (37) | 0 | 0 | 27 | 35 | 38 | 38 | 41 | 41 |
-| figure (21) | 0 | 5 | 10 | 19 | 14 | 24 | 14 | 19 |
-| chart (10) | 0 | 0 | 0 | 30 | 20 | 20 | 20 | 10 |
-| layout (7) | 0 | 0 | 0 | 0 | 0 | 14 | 0 | 14 |
-| not-answerable (41) | 83 | 80 | 68 | 71 | 76 | 61 | 78 | 83 |
-| general (30) | 0 | 67 | 70 | 73 | 73 | 90 | 77 | 77 |
+| Typ | 00 | 01 | 02 | 03 | 04 | 05 | 06 | 07 | 08 |
+|---|---|---|---|---|---|---|---|---|---|
+| pure-text (78) | 35 | 35 | 53 | 51 | 50 | 41 | 53 | 53 | 49 |
+| table (55) | 9 | 11 | 9 | 9 | 27 | 22 | 29 | 53 | 50 |
+| scan (37) | 0 | 0 | 27 | 35 | 38 | 38 | 41 | 41 | 41 |
+| figure (21) | 0 | 5 | 10 | 19 | 14 | 24 | 14 | 19 | 19 |
+| chart (10) | 0 | 0 | 0 | 30 | 20 | 20 | 20 | 10 | 10 |
+| layout (7) | 0 | 0 | 0 | 0 | 0 | 14 | 0 | 14 | 14 |
+| not-answerable (41) | 83 | 80 | 68 | 71 | 76 | 61 | 78 | 83 | 85 |
+| general (30) | 0 | 67 | 70 | 73 | 73 | 90 | 77 | 77 | 77 |
 
 ## 1. Myślenie (thinking)
 
@@ -73,6 +74,17 @@ Wniosek: myślenie pomaga, gdy trzeba odmówić (not-answerable: 06 wygrywa 9 ra
 - **Jak ograniczyć myślenie:** `llama-server` (lokalny build 10842) ma `--reasoning-budget N` i `--reasoning-budget-message`. Po wyczerpaniu budżetu wstrzykuje wiadomość i zamknięcie myślenia, a model dalej pisze odpowiedź. Qwen zaleca wiadomość: „Considering the limited time by the user, I have to give the solution based on the thinking directly now.” Od buildu b9982 działa też pole w żądaniu `reasoning_budget_tokens`, więc budżet można dać tylko odpowiedziom, a sędziemu zostawić bez limitu.
   Źródła: PR llama.cpp #20297 i #23116, raport Qwen3 (arXiv 2505.09388, sekcja 4.3). Publicznych liczb dokładności dla Qwen3-8B przy 512–1024 tokenach nie ma; trzeba zmierzyć na własnym evalu.
 
+### Etap 08: budżet myślenia 512 tokenów (pomiar)
+
+- **Wynik prawie bez zmian: 52,0% vs 53,2% w 07 (−1,2 pkt), za to 44% szybciej** (33,3→18,5 s na pytanie, 900→472 tokenów wyjścia) i **zero pustych odpowiedzi** (było 10).
+- Pytanie po pytaniu vs 07: lepiej 5, gorzej 9.
+  - Lepiej: 3 pytania, które w 07 skończyły limit 4096 i dały pustą odpowiedź (np. Best Buy: 978 sklepów — teraz dobrze).
+  - Gorzej naprawdę (4): wskaźniki finansowe liczone w kilku krokach (Amazon ROA, EBITDA Costco, current/total liabilities Costco) i liczenie quizów (3 zamiast 2). Ucięte myślenie nie zdążyło policzyć albo uznało, że danych brak.
+  - Gorzej przez szum sędziego (4–5): odpowiedzi 07 i 08 prawie identyczne, a ocena różna (np. SOLO → `DecoupledSOLOHead`, „słowo w zielonym polu” → obie „do not cover it”).
+- Typy: pure-text 53→49, table 53→50, not-answerable 83→85; reszta bez zmian.
+- Wniosek: 512 to rozsądny kompromis, gdy liczy się czas. Strata dotyczy tylko obliczeń wielokrokowych. Do sprawdzenia: budżet 1024, który powinien je odzyskać przy wciąż krótkim czasie.
+- Budżet działa przez pole żądania `reasoning_budget_tokens`; po ucięciu model sam kończy myślenie i pisze odpowiedź (`</think>` nie jest potrzebny). Sędzia myśli bez budżetu.
+
 ## 2. max_tokens i timeouty
 
 - **Puste odpowiedzi biorą się z limitu max_tokens, nie z timeoutu.** Myślenie zjada cały limit i na odpowiedź nic nie zostaje.
@@ -92,7 +104,7 @@ Wniosek: myślenie pomaga, gdy trzeba odmówić (not-answerable: 06 wygrywa 9 ra
 - **Większe fragmenty (07: 500/100 zamiast 200/50) dały +5,9 pkt** (47,3→53,2%), najwięcej w tabelach: 29→53%.
   - page_hit się nie zmienił (65→64%). Zysk nie bierze się z lepszego szukania, tylko z tego, że trafiony fragment zawiera całą tabelę albo cały akapit, a nie jego kawałek.
   - Pytanie po pytaniu vs 06: lepiej 30, gorzej 14. Z 30 lepszych 14 to raporty finansowe (wskaźniki liczone z dwóch pozycji bilansu, które teraz są w jednym fragmencie).
-  - Spadki: wykresy 20→10% (1 pytanie z 10) i layout 0→14% — za mało pytań, by to coś znaczyło.
+  - Wykresy 20→10% i layout 0→14% to zmiana o 1 pytanie — za mało pytań, by to coś znaczyło.
   - Kontekst urósł 848→2012 tokenów wejścia, a odpowiedź jest szybsza (41,8→33,3 s), bo model krócej myśli (1025→900 tokenów wyjścia) i rzadziej kończy limit (17→10 pustych). Maks. wejście 2635 tokenów + 4096 wyjścia mieści się w 8192.
   - Spot-check 8 nowych trafień: wszystkie poprawne.
 - **Najsłabiej szuka się** layoutu (page_hit 29%), rysunków (57%) i wykresów (60%); najlepiej czystego tekstu (72%).

@@ -1,0 +1,21 @@
+{
+ "stage": "08_thinking_budget_512",
+ "started": "2026-11-25T06:08:45",
+ "finished": "2026-11-25T07:34:45",
+ "commit": "8d70f30",
+ "dirty": false,
+ "questions_file": "agent_lg_pdf_search/eval/questions_v3.json",
+ "questions_sha256": "aec88029b037fa9e7f863e4ffbea41fd4544a0e1328728c56443674b0fc20711",
+ "questions": 279,
+ "chat_model": "Qwen_Qwen3-8B-IQ4_XS.gguf",
+ "embedding_model": "embeddinggemma-300M-Q8_0.gguf",
+ "parser": "docling-rapidocr+qwen3vl4b+docname",
+ "index_file": "agent_lg_pdf_search/eval/index.json",
+ "top_k": 5,
+ "chunk_tokens": 500,
+ "chunk_overlap": 100,
+ "embed_dim": 768,
+ "rephrase": false,
+ "judge_model": "Qwen_Qwen3-8B-IQ4_XS.gguf",
+ "judged": "2026-11-25T08:27:41"
+}
