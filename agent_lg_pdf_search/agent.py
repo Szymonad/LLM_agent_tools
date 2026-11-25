@@ -55,6 +55,14 @@ MODEL = ChatOpenAI(
 ANSWER_MAX_TOKENS = 4096
 # 4096 tokens at the slowest seen ~35 tok/s take about 2 minutes, past HTTP_TIMEOUT.
 ANSWER_TIMEOUT = 300
+# Long thinking rarely helps: past 512 tokens of output only about a third of
+# the answers are right, and it takes most of the time. llama-server stops the
+# thinking at this budget, injects the message and the model writes the answer.
+# Passed per call, like the limits above, so the judge thinks without a budget.
+ANSWER_THINKING = {
+    "reasoning_budget_tokens": 512,
+    "reasoning_budget_message": "\n\nConsidering the limited time by the user, I have to give the solution based on the thinking directly now.\n",
+}
 
 
 class State(MessagesState):
@@ -128,7 +136,12 @@ def general_answer(state):
         dict: Update with ``messages`` holding the reply, and empty
         ``query``, ``context``, ``sources`` and ``scores``.
     """
-    reply = MODEL.invoke([SystemMessage(GENERAL_BEHAVIOUR), *state["messages"]], max_tokens=ANSWER_MAX_TOKENS, timeout=ANSWER_TIMEOUT)
+    reply = MODEL.invoke(
+        [SystemMessage(GENERAL_BEHAVIOUR), *state["messages"]],
+        max_tokens=ANSWER_MAX_TOKENS,
+        timeout=ANSWER_TIMEOUT,
+        extra_body=ANSWER_THINKING,
+    )
     if reply.content.strip():
         reply.content = f"{GENERAL_MARK} {reply.content.strip()}"
     return {"messages": [reply], "query": "", "context": "", "sources": [], "scores": []}
@@ -206,7 +219,7 @@ def answer(state):
         to the conversation.
     """
     messages = [SystemMessage(BEHAVIOUR), *state["messages"], SystemMessage(state["context"])]
-    reply = MODEL.invoke(messages, max_tokens=ANSWER_MAX_TOKENS, timeout=ANSWER_TIMEOUT)
+    reply = MODEL.invoke(messages, max_tokens=ANSWER_MAX_TOKENS, timeout=ANSWER_TIMEOUT, extra_body=ANSWER_THINKING)
     reply.content = expand_citations(reply.content, state["sources"])
     return {"messages": [reply]}
 
