@@ -122,8 +122,24 @@ Do tego 9 błędów na pytaniach not-answerable (model zmyślił odpowiedź) i 7
 - W 06 (10 nowych odpowiedzi sprawdzonych ręcznie) jeden wątpliwy werdykt na korzyść agenta.
 - Szczegóły: `agent_lg_pdf_search/eval/judge_audit/` (`checks.csv`, `errors.csv`).
 
-## Kierunki dalszej poprawy (wg wpływu)
+## Kierunki dalszej poprawy
 
-1. Wyszukiwanie: 48% błędów to brak właściwej strony. W toku: etap 07, fragmenty 500/100 tokenów.
-2. Puste odpowiedzi i czas myślenia: budżet myślenia (np. `reasoning_budget_tokens` 512–1024) zamiast samego max_tokens.
-3. Router dla pytań ogólnych (8 z 30 błędnie do dokumentów).
+Research z 2026-11-25. Kolejność: od najtańszych i najpewniejszych. Przelicznik z naszych danych: każde +10 pkt trafienia strony w top-5 to ok. +3,8 pkt wyniku na pytaniach do dokumentów (50% przy trafieniu, 12% przy pudle).
+
+| # | Zmiana | Koszt | Czego dotyczy / dowód |
+|---|---|---|---|
+| 1 | **Próbkowanie zalecane przez Qwen** w trybie myślenia: temperature 0.6, top_p 0.95, top_k 20 (teraz temperature 0) | zero | Karta Qwen3-8B: „DO NOT use greedy decoding” przy myśleniu — powoduje powtórzenia i bardzo długie myślenie. Możliwa przyczyna pustych odpowiedzi. Wynik przestaje być deterministyczny → kilka powtórzeń evalu. |
+| 2 | **Budżet myślenia** (`reasoning_budget_tokens`) | zero | Etap 08. Krótsze odpowiedzi, mniej pustych. |
+| 3 | **Szukanie tylko w PDF-ie nazwanym w pytaniu** (filtr po `source`) | zero | Usuwa sumowanie z dwóch różnych PDF-ów i część pudeł wyszukiwania. |
+| 4 | **Hybryda BM25 + embedding (RRF)** | CPU, ms; `rank_bm25` | Anthropic: −49% pudeł wyszukiwania razem z kontekstem fragmentu. Pytania o lata, nazwy, liczby z tabel są „słownikowe”, BM25 je łapie. |
+| 5 | **Nagłówki kontekstu fragmentu** (tytuł, ścieżka nagłówków z Doclinga, strona) | niski | Tańsza wersja „contextual retrieval” Anthropic (−35% pudeł w wersji z LLM). |
+| 6 | **Reranker Qwen3-Reranker-0.6B** na CPU (`llama-server --reranking`): 20–30 kandydatów → 5 | średni (kilkadziesiąt s/pytanie, szacunek) | MLDR 50→67 vs sam embedder. bge-reranker-v2-m3 słabszy od samego embeddera. Ryzyko: część plików GGUF jest zepsuta (stałe wyniki). |
+| 7 | **Całe strony zamiast fragmentów** (szukaj fragmentami, podaj 2–4 strony) | kontekst 16k + KV q8_0 | Celuje w „liczy tylko to, co widzi we fragmencie”. M3DocRAG: 1→4 strony +2,5 pkt. |
+| 8 | **VLM czyta obraz strony** dla wykresów, rysunków, layoutu | średni–wysoki (zamiana modelu na GPU) | MMLongBench-Doc, GPT-4o: obraz strony vs tekst z OCR — wykresy 45 vs 29, rysunki 44 vs 22, layout 46 vs 23. To dokładnie nasze najsłabsze typy. |
+| 9 | Router: przykłady w prompcie albo decyzja po wyniku wyszukiwania (niski wynik → wiedza ogólna) | zero | 8 z 30 pytań ogólnych idzie do dokumentów. |
+| 10 | Lepszy embedding Qwen3-Embedding-0.6B | przebudowa indeksu | ok. +2 pkt MMTEB retrieval vs EmbeddingGemma — mniej niż 4 i 6. |
+| 11 | Sędzia: porównanie deterministyczne dla liczb i dat, sędzia bez myślenia | niski | Mniej szumu; protokół MMLongBench-Doc wyciąga najpierw krótką odpowiedź. |
+
+Odpuszczone na teraz: HyDE (wyniki mieszane, bywa gorszy niż oryginalne pytanie), wizualne wyszukiwanie ColPali/ColQwen (nie mieści się w 6 GB VRAM, sam nie wygrywa z tekstowym RAG).
+
+Źródła: karta Qwen/Qwen3-8B (HF); Anthropic „Contextual Retrieval” (2024); Qwen3-Reranker-0.6B (HF); MMLongBench-Doc (arXiv 2407.01523); M3DocRAG (arXiv 2411.04952); raport EmbeddingGemma (arXiv 2509.20354).
