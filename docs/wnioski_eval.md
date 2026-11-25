@@ -141,6 +141,50 @@ Do tego 9 błędów na pytaniach not-answerable (model zmyślił odpowiedź) i 7
 - W 06 (10 nowych odpowiedzi sprawdzonych ręcznie) jeden wątpliwy werdykt na korzyść agenta.
 - Szczegóły: `agent_lg_pdf_search/eval/judge_audit/` (`checks.csv`, `errors.csv`).
 
+## 8. Diagnoza miernika i lejek błędów (analiza 2026-11-25, etap 08)
+
+### Istotność różnic
+
+- Przy 279 pytaniach przedział ufności 95% wyniku to **±5,9 pkt**. Różnice między etapami trzeba sprawdzać testem par (McNemar), nie porównując procentów.
+- Istotne (p<0,05): 00→01 (+24/−3), 01→02 (+37/−17), 06→07 (+30/−14), łącznie 04→07 (+35/−13, p=0,002).
+- **Nieistotne:** 02→03 (p=0,13), 03→04 (p=0,10), 04→05 (p=0,31), 05→06 (p=0,054), **07→08 (+5/−9, p=0,42)**. Kierunek jest wiarygodny, wielkość efektu — nie.
+- Typy chart (10), layout (7), figure (21) są za małe: 1 pytanie = 5–14 pkt. Wniosków per typ dla nich nie wyciągać.
+- Przy temperature 0 przebieg jest deterministyczny: 07 i 08 dały 173 identyczne odpowiedzi, sędzia ocenił je różnie tylko raz. Szum to wrażliwość sędziego na sformułowanie, nie losowość.
+
+### Miernik wyszukiwania zawyża wynik
+
+- `page_hit` liczy trafienie **dowolnej** z oczekiwanych stron. Pytań wielostronicowych jest 80 z 208 odpowiadalnych.
+  W 08: trafiony dokument 82%, dowolna strona 64%, **wszystkie strony 54%**.
+- Pytania wielostronicowe z `page_hit`: 37% trafności (jednostronicowe 69%). Gdy są wszystkie strony: 47%, gdy część: 19%.
+- `evaluate.py` (recall@k) liczy się na starych 30 pytaniach `questions.json`, nie na v3. **Nie wiadomo, ile stron leży na miejscach 6–50** — a od tego zależy sens rerankera.
+
+### Pytania źle postawione w korpusie 32 PDF-ów
+
+- **48 z 249** pytań do dokumentów odnosi się do „this document / the report / the slide” bez nazwy (np. „What year is the report for?”). W MMLongBench-Doc pytanie zadaje się do jednego PDF-a; u nas agent szuka w 32.
+- Trafność na nich 33% vs 52% na pozostałych (61% na pytaniach z nazwą firmy/dokumentu). Część błędów to wina zbioru, nie agenta.
+- 11 z nich to not-answerable: brak odpowiedzi w „swoim” PDF-ie nie wyklucza odpowiedzi w innym z 32 (niesprawdzone).
+
+### Lejek błędów (08, 122 błędne ze 208 odpowiadalnych)
+
+| Etap | Liczba | Udział |
+|---|---|---|
+| właściwy PDF nie trafił do top-5 | 37 | 30% |
+| PDF trafił, strona nie | 26 | 21% |
+| trafiła część stron (pyt. wielostronicowe) | 17 | 14% |
+| wszystkie strony są, model odmawia („do not cover”) | 16 | 13% |
+| wszystkie strony są, odpowiedź zła | 26 | 21% |
+
+- **65% błędów to wyszukiwanie** (w tym 30% już na poziomie wyboru dokumentu), 35% to model.
+- Przy braku właściwego PDF-a w top-5 trafność 3%, przy PDF-ie bez strony 28%, przy stronie 56%.
+- **Model częściej odmawia, niż zmyśla:** 60 z 208 odpowiedzi na pytania odpowiadalne to odmowa (23 przy trafionej stronie), a na 41 not-answerable zmyślił tylko 6.
+
+### Czego ewaluacja nie mierzy
+
+- **Poprawności cytowań** — 206 odpowiedzi w 08 ma przypis do PDF-a, nikt nie sprawdza, czy strona się zgadza (w 05 były zmyślone przypisy).
+- **Rozmowy wieloturowej** — agent trzyma historię, a eval zadaje każde pytanie w nowym wątku.
+- **Dokumentów po polsku i własnych PDF-ów** — wszystkie pytania do dokumentów są po angielsku z MMLongBench; PDF-y z `agent_lg_pdf_search/pdf/` (np. CPIK W06) nie mają ani jednego pytania. Po polsku są tylko pytania ogólne.
+- **Audytu sędziego dla 06–08** — ręcznie sprawdzone są etapy 00–05; kolumna `correct` w `answers.xlsx` jest pusta, audyt leży w `judge_audit/`.
+
 ## Kierunki dalszej poprawy
 
 Research z 2026-11-25. Kolejność: od najtańszych i najpewniejszych. Przelicznik z naszych danych: każde +10 pkt trafienia strony w top-5 to ok. +3,8 pkt wyniku na pytaniach do dokumentów (50% przy trafieniu, 12% przy pudle).
