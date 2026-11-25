@@ -131,6 +131,16 @@ Wniosek: myślenie pomaga, gdy trzeba odmówić (not-answerable: 06 wygrywa 9 ra
 
 Do tego 9 błędów na pytaniach not-answerable (model zmyślił odpowiedź) i 7 na ogólnych (głównie złe skierowanie routera).
 
+## Znane problemy
+
+- **Te same dane w dwóch PDF-ach → agent wypisuje je dwa razy.** Gdy dwa dokumenty zawierają tę samą listę (np. kopia albo nowsza wersja tego samego pliku), fragmenty z obu trafiają do top-5, a model łączy je w jedną odpowiedź: 10 pozycji zamiast 5. W 06: „Ile załączników ma dokument?” → 10 zamiast 5.
+  - Przyczyna: wyszukiwanie nie wie, z którego dokumentu ma odpowiadać, a prompt nie każe trzymać się jednego źródła.
+  - Możliwe poprawki: wybór dokumentu przez streszczenia (niżej); w prompcie „jeśli te same dane są w kilku dokumentach, podaj je raz i wskaż źródło”; usuwanie prawie identycznych fragmentów przed podaniem do modelu.
+- **Wybór dokumentu po nazwie pliku jest słaby.** Nazwy bywają losowe (`scan_8f3a….pdf`) albo nie pasują do słów z pytania (Amazon vs `AMZN_10K.pdf`). Twardy filtr (LLM albo słowa wybierają jeden PDF) ryzykuje wskazanie złego dokumentu — wtedy odpowiedź jest stracona.
+  - Lepszy kierunek: **krótkie streszczenie każdego PDF-a** (firma, rok, typ, temat; 1–2 zdania z pierwszych stron, generowane raz przy budowie indeksu).
+  - Wariant A (rekomendowany na etap 09): streszczenie dopisane do tekstu embeddingu każdego fragmentu (dziś jest tam sama nazwa pliku). Bez twardego wyboru, więc bez ryzyka złego dokumentu. Rozwija etap 04 (nazwa PDF w wektorze: tabele 9→27%).
+  - Wariant B: dwa poziomy — wyszukiwanie po streszczeniach podbija (nie filtruje) wyniki fragmentów z pasujących dokumentów. Do rozważenia, jeśli A nie wystarczy.
+
 ## 7. Sędzia
 
 - **Można mu ufać:** ręcznie sprawdziłem wszystkie 1674 werdykty z etapów 00–05. Pomylił się w 32 (1,9%).
@@ -193,7 +203,7 @@ Research z 2026-11-25. Kolejność: od najtańszych i najpewniejszych. Przeliczn
 |---|---|---|---|
 | 1 | **Próbkowanie zalecane przez Qwen** w trybie myślenia: temperature 0.6, top_p 0.95, top_k 20 (teraz temperature 0) | zero | Karta Qwen3-8B: „DO NOT use greedy decoding” przy myśleniu — powoduje powtórzenia i bardzo długie myślenie. Możliwa przyczyna pustych odpowiedzi. Wynik przestaje być deterministyczny → kilka powtórzeń evalu. |
 | 2 | **Budżet myślenia** (`reasoning_budget_tokens`) | zero | Etap 08. Krótsze odpowiedzi, mniej pustych. |
-| 3 | **Szukanie tylko w PDF-ie nazwanym w pytaniu** (filtr po `source`) | zero | Usuwa sumowanie z dwóch różnych PDF-ów i część pudeł wyszukiwania. |
+| 3 | **Streszczenie PDF-a w tekście embeddingu fragmentu** (zamiast filtra po nazwie pliku — patrz „Znane problemy”) | przebudowa indeksu | Celuje w sumowanie z dwóch różnych PDF-ów i część pudeł wyszukiwania. |
 | 4 | **Hybryda BM25 + embedding (RRF)** | CPU, ms; `rank_bm25` | Anthropic: −49% pudeł wyszukiwania razem z kontekstem fragmentu. Pytania o lata, nazwy, liczby z tabel są „słownikowe”, BM25 je łapie. |
 | 5 | **Nagłówki kontekstu fragmentu** (tytuł, ścieżka nagłówków z Doclinga, strona) | niski | Tańsza wersja „contextual retrieval” Anthropic (−35% pudeł w wersji z LLM). |
 | 6 | **Reranker Qwen3-Reranker-0.6B** na CPU (`llama-server --reranking`): 20–30 kandydatów → 5 | średni (kilkadziesiąt s/pytanie, szacunek) | MLDR 50→67 vs sam embedder. bge-reranker-v2-m3 słabszy od samego embeddera. Ryzyko: część plików GGUF jest zepsuta (stałe wyniki). |
