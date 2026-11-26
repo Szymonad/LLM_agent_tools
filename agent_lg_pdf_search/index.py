@@ -5,6 +5,7 @@ Markdown), splitting them into token-sized chunks, embedding the chunks with
 EmbeddingGemma on llama-server and searching the saved index.
 """
 
+import json
 import os
 import re
 import time
@@ -34,6 +35,9 @@ from agent_lg_pdf_search.config import (
     PDF_DIR,
     QUERY_PREFIX,
     SCAN_TEXT_CHARS,
+    SERVER,
+    SUMMARY_HEADING_CHARS,
+    SUMMARY_START_CHARS,
 )
 
 PLACEHOLDER = "<!-- image -->"
@@ -348,15 +352,126 @@ def build():
     return store
 
 
+SUMMARY_PROMPT = """Below are the beginning of a document and its section headings.
+Write one or two sentences that identify the document: who wrote or issued it,
+the year or period it covers, what kind of document it is and its main topic.
+Use only facts present in the text; leave out anything it does not state.
+Give a year only when it is written in the text; never work it out from a
+case number, a version or today's date.
+Write in the language of the document. Reply with the sentences only."""
+
+
+def summary_file():
+    """File next to the index holding the summary of every PDF."""
+    return INDEX_PATH.with_name("summaries.json")
+
+
+@lru_cache(maxsize=1)
+def summaries():
+    """Summaries written by ``summarize``: ``{file name: summary}``, empty if there are none."""
+    path = summary_file()
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def summary_input(chunks):
+    """Text the model summarizes: the start of the PDF, then its section headings.
+
+    The start alone is often a cover or a picture. The headings show what
+    the whole document is about; a long document has hundreds, so every
+    n-th one is taken, evenly over the document, to fit
+    ``SUMMARY_HEADING_CHARS``.
+
+    Args:
+        chunks (list[str]): Texts of the PDF's chunks, in page order.
+
+    Returns:
+        str: The text, at most about ``SUMMARY_START_CHARS`` +
+        ``SUMMARY_HEADING_CHARS`` characters.
+    """
+    start = "\n\n".join(chunks)[:SUMMARY_START_CHARS]
+    headings = []
+    for text in chunks:
+        for line in text.splitlines():
+            # Neighbouring chunks overlap, so the same heading shows up twice.
+            if line.startswith("#") and line not in headings:
+                headings.append(line)
+    step = 1
+    while sum(len(line) + 1 for line in headings[::step]) > SUMMARY_HEADING_CHARS:
+        step += 1
+    return f"BEGINNING:\n{start}\n\nSECTION HEADINGS:\n" + "\n".join(headings[::step])
+
+
+def chat(messages):
+    """Reply of the chat server, without thinking, at temperature 0."""
+    response = SESSION.post(
+        f"{SERVER}/v1/chat/completions",
+        json={"messages": messages, "temperature": 0, "max_tokens": 200, "chat_template_kwargs": {"enable_thinking": False}},
+        timeout=HTTP_TIMEOUT,
+    )
+    response.raise_for_status()
+    return response.json()["choices"][0]["message"]["content"].strip()
+
+
+def invented_years(summary, text):
+    """Years (1900–2099) in ``summary`` that ``text`` does not contain."""
+    return sorted({year for year in re.findall(r"(?<!\d)(?:19|20)\d\d(?!\d)", summary) if year not in text})
+
+
+def summarize():
+    """Write a short summary of every PDF in the saved index to ``summary_file``.
+
+    The chat server (Qwen3-8B) writes it without thinking, at temperature 0,
+    from ``summary_input``. Summaries already in the file are kept, so only
+    new PDFs cost a call. No PDF is read: the chunks of the index are used.
+
+    Returns:
+        dict: ``{file name: summary}`` for every PDF in the index.
+    """
+    entries = InMemoryVectorStore.load(str(INDEX_PATH), EMBEDDINGS).store.values()
+    texts = {}
+    for entry in entries:
+        texts.setdefault(entry["metadata"]["source"], []).append((entry["metadata"]["pages"][0], entry["text"]))
+    done = dict(summaries())
+    for source, pages in texts.items():
+        if source in done:
+            continue
+        # The index keeps the order of the build; sorted anyway, the start must be the start.
+        chunks = [text for page, text in sorted(pages, key=lambda pair: pair[0])]
+        text = summary_input(chunks)
+        messages = [{"role": "system", "content": SUMMARY_PROMPT}, {"role": "user", "content": text}]
+        summary = chat(messages)
+        # Despite the prompt, the model sometimes adds a year from nowhere
+        # (2 of 32 PDFs); one correction naming it fixes that.
+        invented = invented_years(summary, text)
+        if invented:
+            messages += [
+                {"role": "assistant", "content": summary},
+                {"role": "user", "content": f"The text does not contain {', '.join(invented)}. Write the sentences again without it."},
+            ]
+            summary = chat(messages)
+            if invented_years(summary, text):
+                print(f"{source}: still a year not in the text")
+        done[source] = summary
+        print(f"{source}: {summary}")
+        # Written after every PDF, so a stop halfway keeps what is done.
+        summary_file().write_text(json.dumps(done, ensure_ascii=False, indent=1), encoding="utf-8")
+    summaries.cache_clear()
+    return done
+
+
 def embedded_text(chunk):
-    """Text that is embedded for a chunk: the PDF's name, then the chunk.
+    """Text that is embedded for a chunk: the PDF's name and summary, then the chunk.
 
     Docling drops page headers and footers, so a chunk of a table often has
     no word saying which company or report it is from, and a question naming
-    them misses it. The name goes only into the vector; the chunk's text,
-    which the model reads, stays as it is.
+    them misses it. File names are often random (``scan_8f3a….pdf``), so the
+    summary from ``summarize`` says what the document is. Both go only into
+    the vector; the chunk's text, which the model reads, stays as it is.
     """
-    return f"{Path(chunk.metadata['source']).stem}\n{chunk.page_content}"
+    source = chunk.metadata["source"]
+    summary = summaries().get(source)
+    head = f"{Path(source).stem}\n{summary}" if summary else Path(source).stem
+    return f"{head}\n{chunk.page_content}"
 
 
 def embed_chunks(chunks, ids=None):

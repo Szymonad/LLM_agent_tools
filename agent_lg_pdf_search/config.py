@@ -17,7 +17,7 @@ SERVER = "http://127.0.0.1:8081"
 PDF_DIR = Path(__file__).with_name("pdf")
 
 #: Name of the parser, written to ``run.json`` of every evaluation run.
-PARSER = "docling-rapidocr+qwen3vl4b+docname"
+PARSER = "docling-rapidocr+qwen3vl4b+docname+docsummary"
 #: CPU threads for Docling; the GPU is taken by the chat model.
 DOCLING_THREADS = 8
 #: A page whose text layer has fewer characters than this counts as a scan (``origin`` ``ocr``).
@@ -36,6 +36,13 @@ VLM_MAX_TOKENS = 400
 VLM_TIMEOUT = 600
 #: Pictures smaller than this share of the page (logos, icons) get no description.
 MIN_PICTURE_AREA = 0.02
+
+# --- document summaries ---
+
+#: Characters from the start of a PDF (about 1000 tokens) given to the model to summarize it.
+SUMMARY_START_CHARS = 4000
+#: Characters of section headings (about 500 tokens) given with them.
+SUMMARY_HEADING_CHARS = 2000
 
 # --- embeddings ---
 
