@@ -140,6 +140,7 @@ Do tego 9 błędów na pytaniach not-answerable (model zmyślił odpowiedź) i 7
   - Lepszy kierunek: **krótkie streszczenie każdego PDF-a** (firma, rok, typ, temat; 1–2 zdania z pierwszych stron, generowane raz przy budowie indeksu).
   - Wariant A (rekomendowany na etap 09): streszczenie dopisane do tekstu embeddingu każdego fragmentu (dziś jest tam sama nazwa pliku). Bez twardego wyboru, więc bez ryzyka złego dokumentu. Rozwija etap 04 (nazwa PDF w wektorze: tabele 9→27%).
   - Wariant B: dwa poziomy — wyszukiwanie po streszczeniach podbija (nie filtruje) wyniki fragmentów z pasujących dokumentów. Do rozważenia, jeśli A nie wystarczy.
+  - Zasięg wariantu A wg lejka z sekcji 8: celuje w 37 błędów „właściwy PDF poza top-5” (30% błędów w 08). **Nie pomoże 48 pytaniom „this document” bez nazwy** — pytanie nie niesie nic, co pasowałoby do streszczenia. Efekt mierzyć `doc_hit` offline (sekundy), nie tylko pełnym evalem (±5,9 pkt).
 
 ## 7. Sędzia
 
