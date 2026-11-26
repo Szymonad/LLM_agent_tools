@@ -72,7 +72,9 @@ def check(hits, expected_doc, expected_pages, cutoffs):
     Measured at every cut-off in ``cutoffs``: the first N chunks. A page
     counts as found when a chunk from the expected file covers at least
     one of the expected pages. The recall is the share of the expected
-    pages that the chunks from the expected file cover.
+    pages that the chunks from the expected file cover; ``all`` is true
+    only when they cover every one of them, which a question spread over
+    several pages needs.
 
     Args:
         hits (list[tuple[Document, float]]): Chunks with their similarity,
@@ -83,8 +85,8 @@ def check(hits, expected_doc, expected_pages, cutoffs):
 
     Returns:
         dict[str, bool | float]: For every N in ``cutoffs``, keys
-        ``file@N`` and ``page@N`` (bool) and ``recall@N`` (float from 0
-        to 1).
+        ``file@N``, ``page@N`` and ``all@N`` (bool) and ``recall@N``
+        (float from 0 to 1).
     """
     result = {}
     for k in cutoffs:
@@ -99,10 +101,11 @@ def check(hits, expected_doc, expected_pages, cutoffs):
             if chunk.metadata["source"] == expected_doc:
                 found_pages.update(chunk.metadata["pages"])
         result[f"recall@{k}"] = round(len(found_pages & set(expected_pages)) / len(expected_pages), 3)
+        result[f"all@{k}"] = set(expected_pages) <= found_pages
     return result
 
 
-def run(rebuild, use_rephrase, k, step, label, temp):
+def run(rebuild, use_rephrase, k, step, label, temp, questions_path=QUESTIONS):
     """Measure retrieval on every question and save the result.
 
     Each question is searched in the index and checked with ``check`` at
@@ -122,6 +125,9 @@ def run(rebuild, use_rephrase, k, step, label, temp):
         label (str): Name of the run, used as the result file name.
         temp (float): Temperature for the rewrite; ignored without
             ``use_rephrase``.
+        questions_path (pathlib.Path): Questions file. Questions with no
+            expected page (``general``, ``not-answerable``) are skipped,
+            as there is nothing to find for them.
     """
     if rebuild or not index.INDEX_PATH.exists():
         print("building the index from", index.PDF_DIR)
@@ -133,10 +139,10 @@ def run(rebuild, use_rephrase, k, step, label, temp):
     cutoffs = list(range(1, k + 1, step))
     if cutoffs[-1] != k:
         cutoffs.append(k)
-    keys = [f"{kind}@{n}" for kind in ("file", "page") for n in cutoffs]
+    keys = [f"{kind}@{n}" for kind in ("file", "page", "all") for n in cutoffs]
     recall_keys = [f"recall@{n}" for n in cutoffs]
 
-    questions = load_questions()
+    questions = [item for item in load_questions(questions_path) if item["pages"]]
     rows = []
     started = time.perf_counter()
     for number, item in enumerate(questions, start=1):
@@ -167,6 +173,7 @@ def run(rebuild, use_rephrase, k, step, label, temp):
         "chunk_overlap": CHUNK_OVERLAP,
         "embed_dim": index.EMBED_DIM,
         "top_k_config": TOP_K,
+        "questions_file": Path(questions_path).name,
         "questions": len(rows),
         "seconds": round(took, 1),
     }
@@ -252,6 +259,7 @@ if __name__ == "__main__":
     parser.add_argument("--step", type=int, default=1, help="distance between cut-offs, from 1 up to k")
     parser.add_argument("--dim", type=int, default=EMBED_DIM, choices=[768, 512, 256, 128], help="length of the embedding vectors")
     parser.add_argument("--label", default=None)
+    parser.add_argument("--questions", type=Path, default=QUESTIONS, help="questions JSON file")
     parser.add_argument("--compare", action="store_true", help="only print the saved runs")
     args = parser.parse_args()
 
@@ -270,5 +278,5 @@ if __name__ == "__main__":
         for temperature in temperatures:
             for repeat in range(1, repeats + 1):
                 temp_text = f"{temperature:.1f}".replace(".", "")
-                run(rebuild, args.rephrase, args.k, args.step, f"{label}_temp_{temp_text}_{repeat}", temperature)
+                run(rebuild, args.rephrase, args.k, args.step, f"{label}_temp_{temp_text}_{repeat}", temperature, args.questions)
                 rebuild = False
