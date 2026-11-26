@@ -206,6 +206,25 @@ Do tego 9 błędów na pytaniach not-answerable (model zmyślił odpowiedź) i 7
 - Najwięcej zyskałyby tabele (page 69→91% przy k=20) i scany (76→89%). Layout prawie nie rośnie (29→43%) — to nie problem kolejności, tylko treści fragmentów.
 - **11% pytań nie ma właściwego PDF-a nawet w top-50.** Tego reranker nie naprawi — to cel etapu 09 (streszczenia) i BM25.
 
+### Nowe kolumny dla wszystkich etapów (A2)
+
+`results.db`: kolumny `doc_hit`, `all_pages_hit`, `refusal`, `ill_posed`, widok `stage_compare` z nowymi procentami i tabela `stage_pairs` (McNemar dla kolejnych etapów). Stare przebiegi uzupełnił `eval/backfill_hits.py` — dla każdego znalazł indeks z jego fragmentami i sprawdził, że przeliczony `page_hit` jest identyczny z zapisanym (00_baseline_pypdf pominięty: inny zbiór pytań).
+
+| Etap | sędzia | bez 48 źle postawionych | PDF w top-5 | dowolna strona | wszystkie strony | odmowy na pyt. z odp. |
+|---|---|---|---|---|---|---|
+| 00_baseline_v3 | 23,7 | 22,2 | 55,8 | 39,4 | 30,3 | 49,5 |
+| 02_docling_ocr | 38,5 | 39,6 | 76,9 | 49,5 | 40,9 | 32,2 |
+| 04_doc_name_embed | 45,2 | 47,6 | 82,2 | 65,4 | 50,5 | 19,2 |
+| 05_no_thinking | 42,3 | 44,6 | 82,2 | 65,4 | 50,5 | 35,1 |
+| 06_thinking_4096 | 47,3 | 50,2 | 82,2 | 65,4 | 50,5 | 20,2 |
+| 07_chunks_500 | 53,2 | 56,3 | 81,7 | 64,4 | **53,8** | 24,5 |
+| 08_thinking_budget_512 | 52,0 | 55,7 | 81,7 | 64,4 | 53,8 | 27,9 |
+
+- **Etap 07 jednak poprawił wyszukiwanie:** `page_hit` stoi (65→64%), ale komplet stron wzrósł 50,5→53,8%. Większe fragmenty częściej obejmują wszystkie strony pytania wielostronicowego.
+- **Docling (02) dał najwięcej w wyborze dokumentu:** PDF w top-5 55,8→76,9%. Od 04 ta liczba stoi na ~82% — kolejne etapy jej nie ruszały.
+- **Odmowy rosną, gdy myślenie jest krótsze:** 20% (06, 4096) → 24,5% (07) → 27,9% (08, budżet 512); bez myślenia 35%. Ucięte myślenie częściej kończy się „do not cover”.
+- `refusal` to regex („documents do/does not cover/contain/provide/mention/include/specify”) — przybliżenie, liczy też odpowiedzi częściowe.
+
 ### Czego ewaluacja nie mierzy
 
 - **Poprawności cytowań** — 206 odpowiedzi w 08 ma przypis do PDF-a, nikt nie sprawdza, czy strona się zgadza (w 05 były zmyślone przypisy).
