@@ -225,6 +225,27 @@ Do tego 9 błędów na pytaniach not-answerable (model zmyślił odpowiedź) i 7
 - **Odmowy rosną, gdy myślenie jest krótsze:** 20% (06, 4096) → 24,5% (07) → 27,9% (08, budżet 512); bez myślenia 35%. Ucięte myślenie częściej kończy się „do not cover”.
 - `refusal` to regex („documents do/does not cover/contain/provide/mention/include/specify”) — przybliżenie, liczy też odpowiedzi częściowe.
 
+### BM25 i hybryda RRF (pomiar offline 2026-11-27, 208 pytań z odpowiedzią)
+
+`python -m agent_lg_pdf_search.eval.hybrid --index <indeks>` (ok. 25 s, bez LLM). BM25 jest napisany w `eval/hybrid.py` (k1=1,5, b=0,75), bez nowej zależności. Fuzja RRF (k=60) z wagą BM25 `w`. Wynik: `results/hybrid_v3_v5.json`.
+
+| Wariant (embedding z indeksu 07/08) | PDF@5 | strona@5 | wszystkie@5 | strona@10 | strona@20 |
+|---|---|---|---|---|---|
+| sam embedding | 82% | 64% | 54% | 72% | 78% |
+| sam BM25 (tekst fragmentu) | 73% | 55% | 45% | 59% | 63% |
+| RRF, BM25 na tekście, w=1 | 81% | 64% | 50% | 70% | 79% |
+| **RRF, BM25 na streszczeniu + tekście, w=0,25** | 82% | **69%** | 56% | 74% | 79% |
+| RRF, BM25 na streszczeniu + tekście, w=0,5 | 82% | 69% | 54% | 74% | 79% |
+
+- **Sam BM25 przegrywa z embeddingiem** we wszystkim, a zwykłe RRF (w=1) nic nie daje, a nawet psuje komplety stron (54→50%).
+- **Pomaga dopiero BM25 ze streszczeniem PDF-a w tekście i niską wagą:** strona@5 64→69% (+12/−3, McNemar p=0,035). Komplety stron i wybór PDF-a bez istotnej zmiany (all@5 +7/−3, p=0,34).
+- Nazwa pliku w BM25 nic nie zmienia: nazwy to hashe (`0e94b4….pdf`), więc nie niosą słów z pytania.
+- Wagę dobrałem na tym samym zbiorze, więc +5 pkt jest raczej górną granicą. W przeliczeniu (+10 pkt strony → +3,8 pkt wyniku) to ok. +2 pkt wyniku, czyli poniżej progu istotności pełnego evalu (±5,9).
+
+**Etap 09 (streszczenie w embeddingu) pogarsza wyszukiwanie.** Na indeksie z reembedem (`index.json`, 2026-11-27 00:41) sam embedding daje PDF@5 82→77%, strona@5 64→62% i wszystkie@5 54→51% (zgodnie z `results/v3_09_docsummary_k50_temp_00_1.json`). Streszczenie ma te same 1–2 zdania w każdym fragmencie PDF-a, więc fragmenty jednego dokumentu upodabniają się do siebie i wektor mniej mówi o treści fragmentu. To samo streszczenie lepiej działa w BM25, gdzie dodaje tylko słowa kluczowe (firma, rok). Na indeksie 09 najlepsza hybryda (w=0,5) daje strona@5 67%, czyli mniej niż indeks 07 + BM25 (69%).
+
+Reranker (Qwen3-Reranker-0.6B) nie jest zmierzony: modelu nie ma w `models/`, a pobranie wymaga zgody.
+
 ### Czego ewaluacja nie mierzy
 
 - **Poprawności cytowań** — 206 odpowiedzi w 08 ma przypis do PDF-a, nikt nie sprawdza, czy strona się zgadza (w 05 były zmyślone przypisy).
