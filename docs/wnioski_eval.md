@@ -189,6 +189,23 @@ Do tego 9 błędów na pytaniach not-answerable (model zmyślił odpowiedź) i 7
 - Przy braku właściwego PDF-a w top-5 trafność 3%, przy PDF-ie bez strony 28%, przy stronie 56%.
 - **Model częściej odmawia, niż zmyśla:** 60 z 208 odpowiedzi na pytania odpowiadalne to odmowa (23 przy trafionej stronie), a na 41 not-answerable zmyślił tylko 6.
 
+### Krzywa recall@k na v3 (A1, indeks 500/100, 208 pytań z odpowiedzią)
+
+`python -m agent_lg_pdf_search.eval.evaluate --questions agent_lg_pdf_search/eval/questions_v3.json --k 50 --label v3_chunk500_k50` (12 s, bez LLM). Wynik: `results/v3_chunk500_k50_temp_00_1.json`.
+
+| k | właściwy PDF | dowolna strona | wszystkie strony |
+|---|---|---|---|
+| 1 | 73% | 46% | 35% |
+| 5 | 82% | 64% | 54% |
+| 10 | 84% | 72% | 62% |
+| 20 | 87% | 79% | 71% |
+| 50 | 89% | 85% | 77% |
+
+- Wartości przy k=5 zgadzają się z etapem 08 (82/64/54%), więc miernik offline odtwarza to, co widzi agent.
+- **Reranker ma co robić:** między miejscem 6 a 20 leży +15 pkt stron (64→79%) i +17 pkt kompletów stron (54→71%). Przy przeliczniku 50% vs 12% to do ok. +6 pkt wyniku, gdyby reranker wyniósł je wszystkie do top-5 (górna granica).
+- Najwięcej zyskałyby tabele (page 69→91% przy k=20) i scany (76→89%). Layout prawie nie rośnie (29→43%) — to nie problem kolejności, tylko treści fragmentów.
+- **11% pytań nie ma właściwego PDF-a nawet w top-50.** Tego reranker nie naprawi — to cel etapu 09 (streszczenia) i BM25.
+
 ### Czego ewaluacja nie mierzy
 
 - **Poprawności cytowań** — 206 odpowiedzi w 08 ma przypis do PDF-a, nikt nie sprawdza, czy strona się zgadza (w 05 były zmyślone przypisy).
