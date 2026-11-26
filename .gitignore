@@ -32,6 +32,8 @@
 !agent_lg_pdf_search/eval/judge.py
 !agent_lg_pdf_search/eval/build_questions.py
 !agent_lg_pdf_search/eval/to_sqlite.py
+!agent_lg_pdf_search/eval/backfill_hits.py
+!agent_lg_pdf_search/eval/ill_posed_v3.json
 !agent_lg_pdf_search/eval/mmlongbench_raw.json
 !agent_lg_pdf_search/eval/questions.json
 !agent_lg_pdf_search/eval/questions_v2.json

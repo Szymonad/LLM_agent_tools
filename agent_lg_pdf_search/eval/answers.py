@@ -42,6 +42,35 @@ REPO = Path(__file__).resolve().parents[2]
 STAGE_NAME = re.compile(r"^[a-z0-9_]+$")
 
 
+def hits_of(chunks, item):
+    """Check which of the expected document and pages the chunks bring.
+
+    Args:
+        chunks (list[dict]): Metadata of the chunks the model got, each
+            with ``source`` and ``pages``.
+        item (dict): Question as returned by ``load_questions``.
+
+    Returns:
+        dict: ``doc_hit`` (a chunk comes from the expected document),
+        ``page_hit`` (a chunk from it covers at least one expected page) and
+        ``all_pages_hit`` (the chunks from it cover every expected page),
+        each ``None`` for a question with no expected page (``general``,
+        ``not-answerable``).
+    """
+    if not item["pages"]:
+        return {"doc_hit": None, "page_hit": None, "all_pages_hit": None}
+    found = set()
+    for meta in chunks:
+        if meta["source"] == item["doc"]:
+            found.update(meta["pages"])
+    expected = set(item["pages"])
+    return {
+        "doc_hit": any(meta["source"] == item["doc"] for meta in chunks),
+        "page_hit": bool(found & expected),
+        "all_pages_hit": expected <= found,
+    }
+
+
 def ask(agent, item, number):
     """Put one evaluation question through the whole agent.
 
@@ -61,9 +90,8 @@ def ask(agent, item, number):
         empty if the question has none), ``input_tokens`` and
         ``output_tokens`` (of the answer step only, ``None`` if the server
         did not report them), ``chunks`` (ids of the chunks the model
-        got, best first, separated by commas), ``page_hit`` (``True``
-        if any chunk comes from the expected document and has at least one
-        of the expected pages, ``None`` for a question with no expected page),
+        got, best first, separated by commas), ``doc_hit``,
+        ``page_hit`` and ``all_pages_hit`` (from ``hits_of``),
         ``route`` (``documents`` or ``general``, as the agent decided) and
         ``route_ok`` (whether it matches the question's ``route``, ``None``
         if the question has none).
@@ -75,11 +103,6 @@ def ask(agent, item, number):
     hits = index.search_scored(query) if query else []
     reply = state["messages"][-1]
     usage = reply.usage_metadata or {}
-    # A question with no expected page (``general``, ``not-answerable``) has no page to hit.
-    page_hit = None if not item["pages"] else any(
-        chunk.metadata["source"] == item["doc"] and set(chunk.metadata["pages"]) & set(item["pages"])
-        for chunk, score in hits
-    )
     # Without a router every question goes to the documents.
     route = state.get("route", "documents")
     return {
@@ -91,7 +114,7 @@ def ask(agent, item, number):
         "input_tokens": usage.get("input_tokens"),
         "output_tokens": usage.get("output_tokens"),
         "chunks": ", ".join(chunk.id for chunk, score in hits),
-        "page_hit": page_hit,
+        **hits_of([chunk.metadata for chunk, score in hits], item),
         "route": route,
         "route_ok": route == item["route"] if "route" in item else None,
     }
@@ -103,7 +126,7 @@ def run(questions_path):
     One line per question is printed on stdout as it finishes. A question
     that fails does not stop the run: its row gets the error as the answer
     and an empty query and chunk list, and ``None`` as the token counts and
-    ``page_hit``.
+    ``doc_hit``, ``page_hit`` and ``all_pages_hit``.
 
     Args:
         questions_path (pathlib.Path): Questions file for ``load_questions``.
@@ -129,7 +152,9 @@ def run(questions_path):
                 "input_tokens": None,
                 "output_tokens": None,
                 "chunks": "",
+                "doc_hit": None,
                 "page_hit": None,
+                "all_pages_hit": None,
                 "route": "",
                 "route_ok": None,
             }
@@ -235,7 +260,8 @@ def save(rows, folder, description):
 
     ``answers.xlsx`` has one row per question, with the columns
     ``question``, ``query``, ``answer``, ``expected``, ``source``,
-    ``correct`` (empty, to be filled in by hand), ``page_hit``, ``seconds``,
+    ``correct`` (empty, to be filled in by hand), ``doc_hit``, ``page_hit``,
+    ``all_pages_hit``, ``seconds``,
     ``input_tokens``, ``output_tokens``, ``chunks``, ``route`` and
     ``route_ok``.
 
@@ -249,7 +275,7 @@ def save(rows, folder, description):
     """
     (folder / "run.json").write_text(json.dumps(description, ensure_ascii=False, indent=1), encoding="utf-8")
     out = folder / "answers.xlsx"
-    table = pd.DataFrame(rows, columns=["question", "query", "answer", "expected", "source", "correct", "page_hit", "seconds", "input_tokens", "output_tokens", "chunks", "route", "route_ok"])
+    table = pd.DataFrame(rows, columns=["question", "query", "answer", "expected", "source", "correct", "doc_hit", "page_hit", "all_pages_hit", "seconds", "input_tokens", "output_tokens", "chunks", "route", "route_ok"])
     table.to_excel(out, index=False)
     return out
 
