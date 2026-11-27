@@ -1,4 +1,4 @@
-# Wnioski z ewaluacji agenta PDF (etapy 00–08)
+# Wnioski z ewaluacji agenta PDF (etapy 00–09)
 
 Stan na 2026-11-24. Zbiór: `questions_v3.json`, 279 pytań (249 do dokumentów, 30 ogólnych).
 Model: Qwen3-8B IQ4_XS, embedding: EmbeddingGemma-300M, sędzia: ten sam Qwen3-8B.
@@ -17,21 +17,22 @@ Wyniki: `agent_lg_pdf_search/eval/results/<etap>/<data_godzina>/`.
 | 06_thinking_4096 | myślenie, limit 4096 tokenów | 47,3% | — | 65% | 17 | 41,8 |
 | 07_chunks_500 | fragmenty 500 tokenów, zakładka 100 (było 200/50) | **53,2%** | — | 64% | 10 | 33,3 |
 | 08_thinking_budget_512 | budżet myślenia 512 tokenów | 52,0% | — | 64% | 0 | 18,5 |
+| 09_doc_summary_embed | streszczenie PDF-a w wektorze fragmentu (odrzucone) | 47,7% | — | 62% | 0 | 33,8 |
 
 \* page_hit = czy wśród 5 znalezionych fragmentów jest strona z odpowiedzią (pytania do dokumentów).
 
 Wynik wg typu pytania (sędzia):
 
-| Typ | 00 | 01 | 02 | 03 | 04 | 05 | 06 | 07 | 08 |
-|---|---|---|---|---|---|---|---|---|---|
-| pure-text (78) | 35 | 35 | 53 | 51 | 50 | 41 | 53 | 53 | 49 |
-| table (55) | 9 | 11 | 9 | 9 | 27 | 22 | 29 | 53 | 50 |
-| scan (37) | 0 | 0 | 27 | 35 | 38 | 38 | 41 | 41 | 41 |
-| figure (21) | 0 | 5 | 10 | 19 | 14 | 24 | 14 | 19 | 19 |
-| chart (10) | 0 | 0 | 0 | 30 | 20 | 20 | 20 | 10 | 10 |
-| layout (7) | 0 | 0 | 0 | 0 | 0 | 14 | 0 | 14 | 14 |
-| not-answerable (41) | 83 | 80 | 68 | 71 | 76 | 61 | 78 | 83 | 85 |
-| general (30) | 0 | 67 | 70 | 73 | 73 | 90 | 77 | 77 | 77 |
+| Typ | 00 | 01 | 02 | 03 | 04 | 05 | 06 | 07 | 08 | 09 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| pure-text (78) | 35 | 35 | 53 | 51 | 50 | 41 | 53 | 53 | 49 | 47 |
+| table (55) | 9 | 11 | 9 | 9 | 27 | 22 | 29 | 53 | 50 | 40 |
+| scan (37) | 0 | 0 | 27 | 35 | 38 | 38 | 41 | 41 | 41 | 41 |
+| figure (21) | 0 | 5 | 10 | 19 | 14 | 24 | 14 | 19 | 19 | 19 |
+| chart (10) | 0 | 0 | 0 | 30 | 20 | 20 | 20 | 10 | 10 | 10 |
+| layout (7) | 0 | 0 | 0 | 0 | 0 | 14 | 0 | 14 | 14 | 0 |
+| not-answerable (41) | 83 | 80 | 68 | 71 | 76 | 61 | 78 | 83 | 85 | 76 |
+| general (30) | 0 | 67 | 70 | 73 | 73 | 90 | 77 | 77 | 77 | 77 |
 
 ## 1. Myślenie (thinking)
 
@@ -219,6 +220,7 @@ Do tego 9 błędów na pytaniach not-answerable (model zmyślił odpowiedź) i 7
 | 06_thinking_4096 | 47,3 | 50,2 | 82,2 | 65,4 | 50,5 | 20,2 |
 | 07_chunks_500 | 53,2 | 56,3 | 81,7 | 64,4 | **53,8** | 24,5 |
 | 08_thinking_budget_512 | 52,0 | 55,7 | 81,7 | 64,4 | 53,8 | 27,9 |
+| 09_doc_summary_embed | 47,7 | 51,5 | 77,4 | 62,0 | 51,9 | 28,8 |
 
 - **Etap 07 jednak poprawił wyszukiwanie:** `page_hit` stoi (65→64%), ale komplet stron wzrósł 50,5→53,8%. Większe fragmenty częściej obejmują wszystkie strony pytania wielostronicowego.
 - **Docling (02) dał najwięcej w wyborze dokumentu:** PDF w top-5 55,8→76,9%. Od 04 ta liczba stoi na ~82% — kolejne etapy jej nie ruszały.
@@ -268,6 +270,13 @@ Do tego 9 błędów na pytaniach not-answerable (model zmyślił odpowiedź) i 7
   - Na tym zbiorze żaden wariant nie bije 07/08; różnice to 1–5 pytań, poniżej istotności. Dla prawdziwych PDF-ów z losowymi nazwami najlepszy kandydat to `title: streszczenie`.
 - PDF@5 na pytaniach z nazwą jest 100% nawet bez nazwy pliku — dokument rozpoznaje się po treści; nazwa/streszczenie pomaga dopiero w wyborze strony wewnątrz niego.
 - Streszczenia: Qwen3-8B bez myślenia, wejście = pierwsze 4000 znaków + co n-ty nagłówek `#` (do 2000 znaków). W pierwszej wersji 3 z 32 miały wymyślony rok (np. „2023” w PDF-ie, w którym jest tylko 2007), mimo zakazu w prompcie. Pomogła kontrola w kodzie: rok spoza tekstu → jedna poprawka z podaniem tego roku. Wynik: 0 z 32.
+
+**Pełny eval etapu 09 (2026-11-27, `results/09_doc_summary_embed/2026-11-27_0042`) potwierdza pomiar offline: etap odrzucony.**
+
+- Sędzia 52,0→47,7% (−4,3 pkt), McNemar względem 08: 8 lepszych, 19 gorszych, p=0,052. To na granicy istotności, ale kierunek zgadza się z wyszukiwaniem: PDF w top-5 81,7→77,4%, dowolna strona 64,4→62,0%, wszystkie strony 53,8→51,9%.
+- Najwięcej straciły tabele (50→40%) i not-answerable (85→76%). Z 19 pogorszeń 4 to utracona strona, a 6 ma stronę w obu etapach: zmienił się zestaw pozostałych fragmentów.
+- 0 błędów połączenia, 0 pustych odpowiedzi. Czas 18,5→33,8 s/pytanie (mediana 20→32,5 s) — przyczyny nie ustaliłem; serwer czatu był uruchomiony na nowo (4 sloty), budżet myślenia działa (odmowy 27,9→28,8%, jak w 08).
+- Wycofane: `embedded_text` znów składa tylko nazwę + fragment, `PARSER` wrócił do `…+docname`, `eval/index.json` przywrócony z `index_v5_chunks500.json` (identyczny z 08). Indeks 09 zachowany jako `eval/index_v6_docsummary.json`, streszczenia w `eval/summaries.json` (kopia w folderze wyników) — funkcja `summarize` zostaje do BM25 lub `title:`.
 
 Reranker (Qwen3-Reranker-0.6B) nie jest zmierzony: modelu nie ma w `models/`, a pobranie wymaga zgody.
 

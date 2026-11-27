@@ -1,0 +1,21 @@
+{
+ "stage": "09_doc_summary_embed",
+ "started": "2026-11-27T00:42:23",
+ "finished": "2026-11-27T03:19:19",
+ "commit": "7d1f574",
+ "dirty": false,
+ "questions_file": "agent_lg_pdf_search/eval/questions_v3.json",
+ "questions_sha256": "aec88029b037fa9e7f863e4ffbea41fd4544a0e1328728c56443674b0fc20711",
+ "questions": 279,
+ "chat_model": "Qwen_Qwen3-8B-IQ4_XS.gguf",
+ "embedding_model": "embeddinggemma-300M-Q8_0.gguf",
+ "parser": "docling-rapidocr+qwen3vl4b+docname+docsummary",
+ "index_file": "agent_lg_pdf_search/eval/index.json",
+ "top_k": 5,
+ "chunk_tokens": 500,
+ "chunk_overlap": 100,
+ "embed_dim": 768,
+ "rephrase": false,
+ "judge_model": "Qwen_Qwen3-8B-IQ4_XS.gguf",
+ "judged": "2026-11-27T04:24:41"
+}
