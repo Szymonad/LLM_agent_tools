@@ -255,6 +255,17 @@ Do tego 9 błędów na pytaniach not-answerable (model zmyślił odpowiedź) i 7
 
 - **Przy losowych nazwach streszczenie prawie zastępuje nazwę pliku:** wszystkie@5 37→57%, strona@20 80→92% na pytaniach z nazwą firmy. Pomysł jest słuszny dla prawdziwych dokumentów z losowymi nazwami.
 - **W naszym zbiorze nazwy plików mówią wszystko, czego trzeba** (AMAZON_2017_10K…), a pytania bez nazwy nie mają czego dopasować do streszczenia. Dlatego 09 nic nie zyskuje, a traci na pytaniach o treść (PDF@5 82→75%): 60 tokenów streszczenia rozmywa treść fragmentu, krótka nazwa nie.
+- **Pole `title:` EmbeddingGemma zamiast dopisku w tekście** (prefiks `title: <…> | text: <fragment>`, dziś zawsze `title: none`):
+
+  | Tekst do wektora | wszystkie: PDF@5 / strona@5 / strona@20 | z nazwą: strona@5 / wszystkie@5 | pozostałe: PDF@5 / strona@20 |
+  |---|---|---|---|
+  | nazwa + fragment (07/08) | 82 / 64 / 79 | 73 / 61 | 82 / 78 |
+  | `title: nazwa` | 80 / 64 / 79 | 78 / 61 | 81 / 78 |
+  | `title: streszczenie` (losowa nazwa) | 78 / 63 / 79 | **78 / 59** | 77 / **78** |
+  | `title: nazwa. streszczenie` | 77 / 62 / 78 | 73 / 59 | 76 / 75 |
+
+  - `title: streszczenie` przy losowych nazwach dorównuje nazwie pliku na pytaniach z nazwą firmy i nie psuje strony@20 na pozostałych (78 vs 71 przy streszczeniu w tekście). PDF@5 na pozostałych wciąż spada (82→77).
+  - Na tym zbiorze żaden wariant nie bije 07/08; różnice to 1–5 pytań, poniżej istotności. Dla prawdziwych PDF-ów z losowymi nazwami najlepszy kandydat to `title: streszczenie`.
 - PDF@5 na pytaniach z nazwą jest 100% nawet bez nazwy pliku — dokument rozpoznaje się po treści; nazwa/streszczenie pomaga dopiero w wyborze strony wewnątrz niego.
 - Streszczenia: Qwen3-8B bez myślenia, wejście = pierwsze 4000 znaków + co n-ty nagłówek `#` (do 2000 znaków). W pierwszej wersji 3 z 32 miały wymyślony rok (np. „2023” w PDF-ie, w którym jest tylko 2007), mimo zakazu w prompcie. Pomogła kontrola w kodzie: rok spoza tekstu → jedna poprawka z podaniem tego roku. Wynik: 0 z 32.
 
