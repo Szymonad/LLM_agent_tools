@@ -308,3 +308,27 @@ Research z 2026-11-25. Kolejność: od najtańszych i najpewniejszych. Przeliczn
 Odpuszczone na teraz: HyDE (wyniki mieszane, bywa gorszy niż oryginalne pytanie), wizualne wyszukiwanie ColPali/ColQwen (nie mieści się w 6 GB VRAM, sam nie wygrywa z tekstowym RAG).
 
 Źródła: karta Qwen/Qwen3-8B (HF); Anthropic „Contextual Retrieval” (2024); Qwen3-Reranker-0.6B (HF); MMLongBench-Doc (arXiv 2407.01523); M3DocRAG (arXiv 2411.04952); raport EmbeddingGemma (arXiv 2509.20354).
+
+## Punkt odniesienia: wyniki innych na MMLongBench-Doc (research 2026-11-28)
+
+Nikt nie publikuje układu jak nasz (Qwen3-8B, tekst, top-5 fragmentów, 32 PDF-y przeszukiwane naraz, sędzia LLM). Najbliższe punkty dotyczą pełnego zbioru (1062 pytania, 130 PDF-ów, jeden PDF na pytanie) i oficjalnego scorera:
+
+| System | Ustawienie | Acc |
+|---|---|---|
+| Sonnet 4.5, top-5 BM25 | tekstowy RAG | 40,7 (wykresy 42,5, rysunki 26,7) |
+| Sonnet 4.5, top-5 BGE-M3 + rerank Cohere | tekstowy RAG | 47,2 |
+| Sonnet 4.5, tekst MinerU całego PDF-a | tekst w kontekście | 48,0 (wykresy 25,3, tabele 61,6) |
+| Qwen3.5-9B, top-5 Nem-CE + Scout | RAG | 56,4 |
+| GPT-4o + OCR Tesseract | tekst | 30,1 |
+| GPT-4o / GPT-4.1, obrazy stron | VLM | 46,3 / 49,7 |
+| Claude 4.5 Opus, obrazy stron | VLM | 61,9 |
+| Sonnet 4.5, agent z 6 narzędziami | agent | 62,5 |
+| DocLens + Gemini-2.5-Pro | agent | 67,6 |
+| Człowiek | — | 65,8 |
+
+- Nasze 52,0% (etap 08) mieści się w przedziale tekstowych RAG-ów z Claude (40–48%), ale **liczby nie są porównywalne wprost**: sędzia LLM jest łagodniejszy od oficjalnego scorera (SimpleDoc: wynik sędziego > 60,8 z oficjalnego scorera), podzbiór jest inny, a my dokładamy dystraktory z 31 innych PDF-ów.
+- Wniosek: tekstowy RAG traci na wykresach i rysunkach także z Claude (17–30%), czyli to ograniczenie wejścia, nie modelu. Zgadza się to z kierunkiem 8 (VLM).
+- Retrieval Hit@5: BM25 65,6, BGE-M3 70,8. Wyszukiwanie to duża część strat także u innych.
+- Uczciwe porównanie: przepuścić nasze odpowiedzi przez oficjalny scorer MMLongBench-Doc.
+
+Źródła: Empirical Study (arXiv 2609.29933), DocLens (arXiv 2511.11552), DocDancer (arXiv 2601.05163), benchmarklist.com/benchmarks/mmlongbench_doc (agregator, z drugiej ręki). Nie znaleziono wyników dla GPT-5 ani o1/o3.
