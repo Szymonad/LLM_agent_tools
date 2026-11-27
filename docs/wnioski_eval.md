@@ -244,6 +244,20 @@ Do tego 9 błędów na pytaniach not-answerable (model zmyślił odpowiedź) i 7
 
 **Etap 09 (streszczenie w embeddingu) pogarsza wyszukiwanie.** Na indeksie z reembedem (`index.json`, 2026-11-27 00:41) sam embedding daje PDF@5 82→77%, strona@5 64→62% i wszystkie@5 54→51% (zgodnie z `results/v3_09_docsummary_k50_temp_00_1.json`). Streszczenie ma te same 1–2 zdania w każdym fragmencie PDF-a, więc fragmenty jednego dokumentu upodabniają się do siebie i wektor mniej mówi o treści fragmentu. To samo streszczenie lepiej działa w BM25, gdzie dodaje tylko słowa kluczowe (firma, rok). Na indeksie 09 najlepsza hybryda (w=0,5) daje strona@5 67%, czyli mniej niż indeks 07 + BM25 (69%).
 
+**Gdzie streszczenie pomaga, a gdzie szkodzi (test offline 2026-11-27, kopie indeksu w katalogu tymczasowym).** Pytania podzielone na: z nazwą firmy/dokumentu (49), „this document” (37 z `ill_posed_v3.json`), pozostałe (122). Warianty „bez nazwy” symulują losowe nazwy plików.
+
+| Tekst do wektora | z nazwą: strona@5 / wszystkie@5 / strona@20 | pozostałe: PDF@5 / strona@20 |
+|---|---|---|
+| nazwa + fragment (07/08) | 73 / 61 / 98 | 82 / 78 |
+| nazwa + streszczenie + fragment (09) | 71 / 57 / 92 | **75 / 71** |
+| sam fragment (losowa nazwa) | 61 / 37 / 80 | 82 / 78 |
+| streszczenie + fragment (losowa nazwa) | **69 / 57 / 92** | 76 / 75 |
+
+- **Przy losowych nazwach streszczenie prawie zastępuje nazwę pliku:** wszystkie@5 37→57%, strona@20 80→92% na pytaniach z nazwą firmy. Pomysł jest słuszny dla prawdziwych dokumentów z losowymi nazwami.
+- **W naszym zbiorze nazwy plików mówią wszystko, czego trzeba** (AMAZON_2017_10K…), a pytania bez nazwy nie mają czego dopasować do streszczenia. Dlatego 09 nic nie zyskuje, a traci na pytaniach o treść (PDF@5 82→75%): 60 tokenów streszczenia rozmywa treść fragmentu, krótka nazwa nie.
+- PDF@5 na pytaniach z nazwą jest 100% nawet bez nazwy pliku — dokument rozpoznaje się po treści; nazwa/streszczenie pomaga dopiero w wyborze strony wewnątrz niego.
+- Streszczenia: Qwen3-8B bez myślenia, wejście = pierwsze 4000 znaków + co n-ty nagłówek `#` (do 2000 znaków). W pierwszej wersji 3 z 32 miały wymyślony rok (np. „2023” w PDF-ie, w którym jest tylko 2007), mimo zakazu w prompcie. Pomogła kontrola w kodzie: rok spoza tekstu → jedna poprawka z podaniem tego roku. Wynik: 0 z 32.
+
 Reranker (Qwen3-Reranker-0.6B) nie jest zmierzony: modelu nie ma w `models/`, a pobranie wymaga zgody.
 
 ### Czego ewaluacja nie mierzy
