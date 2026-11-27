@@ -460,18 +460,16 @@ def summarize():
 
 
 def embedded_text(chunk):
-    """Text that is embedded for a chunk: the PDF's name and summary, then the chunk.
+    """Text that is embedded for a chunk: the PDF's name, then the chunk.
 
     Docling drops page headers and footers, so a chunk of a table often has
     no word saying which company or report it is from, and a question naming
-    them misses it. File names are often random (``scan_8f3a….pdf``), so the
-    summary from ``summarize`` says what the document is. Both go only into
-    the vector; the chunk's text, which the model reads, stays as it is.
+    them misses it. The name goes only into the vector; the chunk's text,
+    which the model reads, stays as it is. The summary from ``summarize`` is
+    not added: in stage 09 it blurred the chunk's content and lowered the
+    score (52.0 -> 47.7%, docs/wnioski_eval.md).
     """
-    source = chunk.metadata["source"]
-    summary = summaries().get(source)
-    head = f"{Path(source).stem}\n{summary}" if summary else Path(source).stem
-    return f"{head}\n{chunk.page_content}"
+    return f"{Path(chunk.metadata['source']).stem}\n{chunk.page_content}"
 
 
 def embed_chunks(chunks, ids=None):
