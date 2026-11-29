@@ -17,6 +17,8 @@ import numpy as np
 from agent_lg_pdf_search import index
 from agent_lg_pdf_search.eval.evaluate import HERE, RESULTS, check, load_questions
 
+# A subfolder, because ``evaluate --compare`` reads every JSON directly in RESULTS.
+OUT = RESULTS / "retrieval_offline"
 CUTOFFS = [1, 3, 5, 10, 20, 50]
 WORD = re.compile(r"\w+", re.UNICODE)
 
@@ -127,8 +129,8 @@ def main():
         summary[method] = {key: round(value / count, 3) for key, value in sorted(totals[method].items())}
         print(f"{method:10} " + " ".join(f"{totals[method][f'{kind}@{n}'] / count:7.0%}" for kind in ("file", "page", "all") for n in (5, 10, 20)))
 
-    RESULTS.mkdir(exist_ok=True)
-    out = RESULTS / f"{args.label}.json"
+    OUT.mkdir(parents=True, exist_ok=True)
+    out = OUT / f"{args.label}.json"
     out.write_text(json.dumps({"summary": summary, "index": args.index.name, "rows": rows}, ensure_ascii=False, indent=1), encoding="utf-8")
     print("saved", out)
 

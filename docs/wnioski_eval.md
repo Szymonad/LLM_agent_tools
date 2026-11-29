@@ -229,7 +229,7 @@ Do tego 9 błędów na pytaniach not-answerable (model zmyślił odpowiedź) i 7
 
 ### BM25 i hybryda RRF (pomiar offline 2026-11-27, 208 pytań z odpowiedzią)
 
-`python -m agent_lg_pdf_search.eval.hybrid --index <indeks>` (ok. 25 s, bez LLM). BM25 jest napisany w `eval/hybrid.py` (k1=1,5, b=0,75), bez nowej zależności. Fuzja RRF (k=60) z wagą BM25 `w`. Wynik: `results/hybrid_v3_v5.json`.
+`python -m agent_lg_pdf_search.eval.hybrid --index <indeks>` (ok. 25 s, bez LLM). BM25 jest napisany w `eval/hybrid.py` (k1=1,5, b=0,75), bez nowej zależności. Fuzja RRF (k=60) z wagą BM25 `w`. Wynik: `results/retrieval_offline/hybrid_v3_v5.json`.
 
 | Wariant (embedding z indeksu 07/08) | PDF@5 | strona@5 | wszystkie@5 | strona@10 | strona@20 |
 |---|---|---|---|---|---|
@@ -241,10 +241,10 @@ Do tego 9 błędów na pytaniach not-answerable (model zmyślił odpowiedź) i 7
 
 - **Sam BM25 przegrywa z embeddingiem** we wszystkim, a zwykłe RRF (w=1) nic nie daje, a nawet psuje komplety stron (54→50%).
 - **Pomaga dopiero BM25 ze streszczeniem PDF-a w tekście i niską wagą:** strona@5 64→69% (+12/−3, McNemar p=0,035). Komplety stron i wybór PDF-a bez istotnej zmiany (all@5 +7/−3, p=0,34).
-- Nazwa pliku w BM25 nic nie zmienia: nazwy to hashe (`0e94b4….pdf`), więc nie niosą słów z pytania.
-- Wagę dobrałem na tym samym zbiorze, więc +5 pkt jest raczej górną granicą. W przeliczeniu (+10 pkt strony → +3,8 pkt wyniku) to ok. +2 pkt wyniku, czyli poniżej progu istotności pełnego evalu (±5,9).
+- Nazwa pliku w BM25 nic nie zmienia. Powodu nie sprawdzałem; część nazw to hashe (`0e94b4….pdf`), ale nie wszystkie (`AMAZON_2017_10K.pdf`).
+- Wagę dobrałem na tym samym zbiorze, jako najlepszy z sześciu wariantów RRF, więc +5 pkt jest raczej górną granicą, a p=0,035 nie jest skorygowane o ten wybór. W przeliczeniu (+10 pkt strony → +3,8 pkt wyniku) to ok. +2 pkt wyniku, czyli poniżej progu istotności pełnego evalu (±5,9).
 
-**Etap 09 (streszczenie w embeddingu) pogarsza wyszukiwanie.** Na indeksie z reembedem (`index.json`, 2026-11-27 00:41) sam embedding daje PDF@5 82→77%, strona@5 64→62% i wszystkie@5 54→51% (zgodnie z `results/v3_09_docsummary_k50_temp_00_1.json`). Streszczenie ma te same 1–2 zdania w każdym fragmencie PDF-a, więc fragmenty jednego dokumentu upodabniają się do siebie i wektor mniej mówi o treści fragmentu. To samo streszczenie lepiej działa w BM25, gdzie dodaje tylko słowa kluczowe (firma, rok). Na indeksie 09 najlepsza hybryda (w=0,5) daje strona@5 67%, czyli mniej niż indeks 07 + BM25 (69%).
+**Etap 09 (streszczenie w embeddingu) pogarsza wyszukiwanie.** Na indeksie z reembedem (`index.json`, 2026-11-27 00:41) sam embedding daje PDF@5 82→77%, strona@5 64→62% i wszystkie@5 54→51% (zgodnie z `results/v3_09_docsummary_k50_temp_00_1.json`). Streszczenie ma te same 1–2 zdania w każdym fragmencie PDF-a, więc fragmenty jednego dokumentu mogą się upodabniać do siebie (hipoteza, nie sprawdzona). To samo streszczenie lepiej działa w BM25, gdzie dodaje tylko słowa kluczowe (firma, rok). Na indeksie 09 najlepsza hybryda (w=0,5) daje strona@5 67%, czyli mniej niż indeks 07 + BM25 (69%).
 
 **Gdzie streszczenie pomaga, a gdzie szkodzi (test offline 2026-11-27, kopie indeksu w katalogu tymczasowym).** Pytania podzielone na: z nazwą firmy/dokumentu (49), „this document” (37 z `ill_posed_v3.json`), pozostałe (122). Warianty „bez nazwy” symulują losowe nazwy plików.
 
@@ -271,14 +271,30 @@ Do tego 9 błędów na pytaniach not-answerable (model zmyślił odpowiedź) i 7
 - PDF@5 na pytaniach z nazwą jest 100% nawet bez nazwy pliku — dokument rozpoznaje się po treści; nazwa/streszczenie pomaga dopiero w wyborze strony wewnątrz niego.
 - Streszczenia: Qwen3-8B bez myślenia, wejście = pierwsze 4000 znaków + co n-ty nagłówek `#` (do 2000 znaków). W pierwszej wersji 3 z 32 miały wymyślony rok (np. „2023” w PDF-ie, w którym jest tylko 2007), mimo zakazu w prompcie. Pomogła kontrola w kodzie: rok spoza tekstu → jedna poprawka z podaniem tego roku. Wynik: 0 z 32.
 
-**Pełny eval etapu 09 (2026-11-27, `results/09_doc_summary_embed/2026-11-27_0042`) potwierdza pomiar offline: etap odrzucony.**
+**Pełny eval etapu 09 (2026-11-27, `results/09_doc_summary_embed/2026-11-27_0042`) jest zgodny z pomiarem offline (różnica na granicy istotności): etap odrzucony.**
 
 - Sędzia 52,0→47,7% (−4,3 pkt), McNemar względem 08: 8 lepszych, 19 gorszych, p=0,052. To na granicy istotności, ale kierunek zgadza się z wyszukiwaniem: PDF w top-5 81,7→77,4%, dowolna strona 64,4→62,0%, wszystkie strony 53,8→51,9%.
 - Najwięcej straciły tabele (50→40%) i not-answerable (85→76%). Z 19 pogorszeń 4 to utracona strona, a 6 ma stronę w obu etapach: zmienił się zestaw pozostałych fragmentów.
 - 0 błędów połączenia, 0 pustych odpowiedzi. Czas 18,5→33,8 s/pytanie (mediana 20→32,5 s) — przyczyny nie ustaliłem; serwer czatu był uruchomiony na nowo (4 sloty), budżet myślenia działa (odmowy 27,9→28,8%, jak w 08).
 - Wycofane: `embedded_text` znów składa tylko nazwę + fragment, `PARSER` wrócił do `…+docname`, `eval/index.json` przywrócony z `index_v5_chunks500.json` (identyczny z 08). Indeks 09 zachowany jako `eval/index_v6_docsummary.json`, streszczenia w `eval/summaries.json` (kopia w folderze wyników) — funkcja `summarize` zostaje do BM25 lub `title:`.
 
-Reranker (Qwen3-Reranker-0.6B) nie jest zmierzony: modelu nie ma w `models/`, a pobranie wymaga zgody.
+### Reranker Qwen3-Reranker-0.6B (pomiar offline, zakończony 2026-11-29, 208 pytań)
+
+`eval/rerank.py`, indeks 07/08, 30 kandydatów na metodę, reranker Q8_0 na CPU. Hybryda = RRF z BM25 na streszczeniu + tekście, w=0,25. Wynik: `results/retrieval_offline/rerank_v3_c30.json`.
+
+| Wariant | PDF@5 | strona@1 | strona@5 | wszystkie@5 | strona@10 | wszystkie@10 |
+|---|---|---|---|---|---|---|
+| sam embedding | 82% | 46% | 64% | 54% | 72% | 62% |
+| hybryda | 82% | 47% | 69% | 56% | 74% | 62% |
+| embedding + reranker | 81% | 46% | 69% | 56% | 75% | 64% |
+| hybryda + reranker | 81% | 47% | 70% | 57% | 76% | 65% |
+
+- **Reranker nie daje istotnej poprawy.** Względem samego embeddingu strona@5 +19/−9 (McNemar p=0,087), wszystkie@5 +17/−12 (p=0,46), strona@1 +17/−17.
+- **Na hybrydzie nic istotnego nie dokłada:** strona@5 +14/−12 (p=0,85), wszystkie@5 +16/−13 (p=0,71). Hybryda daje podobny wynik za milisekundy.
+- **Koszt:** 73 s na pytanie (mediana 73,3 s) na tym CPU.
+- Górna granica z pomiaru top-k (+15 pkt strony między 6. a 20. miejscem) nie została osiągnięta: reranker dał +5 pkt.
+- Powtórzenie nie jest bitowo identyczne: przy ponownym liczeniu 3 z 208 pytań (1., 3. i 8.) mają inną listę kandydatów, o fragmenty na granicy 30. miejsca. Przyczyny nie ustaliłem; 3 pytania to najwyżej 1,4 pkt, więc wniosku to nie zmienia. Przez to ponowne uruchomienie wymaga serwera :8084.
+- Wniosek: w tej postaci nie wdrażać. Nie sprawdzano większego rerankera, innej liczby kandydatów, własnej instrukcji w prompcie ani pełnego evalu z sędzią.
 
 ### Czego ewaluacja nie mierzy
 
